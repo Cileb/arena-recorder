@@ -1,0 +1,4 @@
+dist/
+*.exe
+*.exe.new
+*.exe.old

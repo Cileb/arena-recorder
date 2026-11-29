@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Arena Recorder Settings</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #ffffff; --text: #1d2129; --muted: #667085; --line: #e4e7ec;
+    --accent: #2563eb; --accent-text: #ffffff; --ok: #15803d; --warn: #b45309; --bad: #c0262d;
+    --field: #ffffff; --field-line: #cfd4dc; --chip: #eef1f5; --shadow: 0 1px 2px rgba(16,24,40,.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15171c; --card: #1d2027; --text: #e7e9ee; --muted: #98a1b2; --line: #2c313b;
+      --accent: #4f8cff; --accent-text: #0b1020; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171;
+      --field: #15171c; --field-line: #3a404c; --chip: #262a33; --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 18px 22px 12px;
+    display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; letter-spacing: -.01em; flex: 1; }
+  .pill { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 999px;
+    background: var(--chip); font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #8a8f98; flex: none; }
+  .dot.green { background: #2fb344; } .dot.red { background: #e5484d; } .dot.amber { background: #f5a524; }
+  main { padding: 14px 22px 96px; max-width: 760px; margin: 0 auto; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px 6px;
+    margin-bottom: 14px; box-shadow: var(--shadow); }
+  section h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+    margin: 0 0 10px; font-weight: 600; }
+  .row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 10px 0;
+    border-top: 1px solid var(--line); }
+  section h2 + .row, section h2 + p + .row { border-top: none; }
+  .row .label { flex: 1; min-width: 0; }
+  .label b { font-weight: 600; display: block; }
+  .hint { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  .mono, .code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px; }
+  .mono { word-break: break-all; }
+  .code { white-space: nowrap; background: var(--chip); padding: 0 4px; border-radius: 4px; }
+  .control { flex: none; display: flex; align-items: center; gap: 8px; }
+  .stack { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+  input[type=text], input[type=password], input[type=number] {
+    font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--field-line);
+    border-radius: 6px; padding: 6px 9px; width: 100%; }
+  input[type=number] { width: 76px; text-align: right; }
+  input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+  input.invalid { border-color: var(--bad); }
+  .with-btn { display: flex; gap: 6px; }
+  button { font: inherit; border-radius: 6px; border: 1px solid var(--field-line); background: var(--field);
+    color: var(--text); padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; padding: 7px 18px; }
+  button.primary:disabled { opacity: .45; cursor: default; }
+  button.ghost { border-color: transparent; background: transparent; color: var(--muted); padding: 4px 8px; }
+  button.ghost:hover { color: var(--bad); }
+  /* switch */
+  .switch { position: relative; width: 40px; height: 22px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+  .switch span { position: absolute; inset: 0; background: var(--field-line); border-radius: 999px; transition: .15s; cursor: pointer; }
+  .switch span::before { content: ""; position: absolute; width: 16px; height: 16px; left: 3px; top: 3px;
+    background: #fff; border-radius: 50%; transition: .15s; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+  .switch input:checked + span { background: var(--accent); }
+  .switch input:checked + span::before { transform: translateX(18px); }
+  .switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .seg { display: inline-flex; border: 1px solid var(--field-line); border-radius: 7px; overflow: hidden; }
+  .seg label { padding: 5px 12px; cursor: pointer; color: var(--muted); user-select: none; }
+  .seg input { display: none; }
+  .seg input:checked + label { background: var(--accent); color: var(--accent-text); }
+  .checks { display: flex; gap: 14px; flex-wrap: wrap; }
+  .checks label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .msg { font-size: 12.5px; min-height: 0; }
+  .msg.ok { color: var(--ok); } .msg.bad { color: var(--bad); } .msg.warn { color: var(--warn); } .msg.info { color: var(--muted); }
+  .sub { padding-left: 14px; border-left: 2px solid var(--line); margin-left: 2px; }
+  .disabled { opacity: .5; pointer-events: none; }
+  .comp { display: grid; grid-template-columns: 130px 1fr auto; gap: 8px; align-items: start; padding: 6px 0; }
+  .comp .msg { grid-column: 2 / 4; margin-top: -4px; }
+  details { margin: 4px 0 12px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  .builtins { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin-top: 8px; font-size: 12.5px; }
+  .builtins b { font-weight: 600; }
+  .builtins span { color: var(--muted); }
+  footer { position: fixed; bottom: 0; left: 0; right: 0; background: var(--card); border-top: 1px solid var(--line);
+    padding: 12px 22px; display: flex; align-items: center; gap: 12px; }
+  footer .status { flex: 1; color: var(--muted); font-size: 13px; }
+  footer .status.bad { color: var(--bad); } footer .status.ok { color: var(--ok); }
+  .example { margin-top: 4px; }
+  .hidden { display: none !important; }
+  #loading { padding: 60px; text-align: center; color: var(--muted); }
+  .citem { display: grid; grid-template-columns: 22px 1fr; gap: 2px 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+  #checklist .citem:first-child { border-top: none; }
+  .cicon { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700;
+    color: #fff; margin-top: 1px; }
+  .cicon.ok { background: #2fb344; } .cicon.bad { background: #e5484d; } .cicon.warn { background: #f5a524; }
+  .cicon.wait { background: transparent; border: 2px solid var(--field-line); color: var(--muted); }
+  .citem .hint { grid-column: 2; overflow-wrap: anywhere; }
+  .citem button { grid-column: 2; justify-self: start; margin-top: 6px; }
+  .citem .msg { grid-column: 2; }
+  .notes { white-space: pre-wrap; background: var(--chip); border-radius: 6px; padding: 8px 10px; font-size: 12.5px;
+    margin-top: 8px; max-height: 180px; overflow: auto; }
+  input[type=number]:disabled { opacity: .5; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Arena Recorder</h1>
+  <span class="pill" id="pill"><span class="dot" id="pillDot"></span><span id="pillText">Loading…</span></span>
+</header>
+
+<div id="loading">Loading settings…</div>
+
+<main id="main" class="hidden">
+
+  <section id="setupSection">
+    <h2>Setup check</h2>
+    <div id="checklist"><div class="hint">Checking…</div></div>
+    <div class="msg" id="sceneDone"></div>
+    <div style="margin:6px 0 12px"><button type="button" id="recheck" class="ghost" style="padding-left:0">Check again</button></div>
+  </section>
+
+  <section>
+    <h2>OBS</h2>
+    <div class="row">
+      <div class="label"><b>Set up the OBS connection for me</b>
+        <div class="hint">Turns on OBS's WebSocket server and uses the password from OBS's own settings, so there's nothing to copy. OBS's settings are only changed while OBS is closed.</div>
+        <div class="msg" id="obsConn"></div>
+      </div>
+      <div class="control"><label class="switch"><input type="checkbox" id="setupWS"><span></span></label></div>
+    </div>
+    <div id="manualGroup" class="sub">
+      <div class="row">
+        <div class="label"><b>WebSocket password</b>
+          <div class="hint">In OBS: Tools → WebSocket Server Settings → Show Connect Info.</div>
+        </div>
+        <div class="control" style="width: 250px">
+          <div class="with-btn" style="width:100%">
+            <input type="password" id="obsPassword" autocomplete="off" spellcheck="false">
+            <button type="button" id="togglePw" title="Show or hide">Show</button>
+          </div>
+        </div>
+      </div>
+      <div class="row">
+        <div class="label"><b>Address and port</b><div class="hint">Leave as 127.0.0.1 and 4455 unless you changed them in OBS.</div>
+          <div class="msg bad" id="portMsg"></div></div>
+        <div class="control"><input type="text" id="obsHost" style="width:130px" spellcheck="false"><span>:</span><input type="number" id="obsPort" min="1" max="65535"></div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="label"><b>Start OBS for me</b>
+        <div class="hint">Opens OBS hidden in the tray, so you never have to open it yourself.</div>
+      </div>
+      <div class="control"><label class="switch"><input type="checkbox" id="manageOBS"><span></span></label></div>
+    </div>
+    <div id="manageGroup" class="sub">
+      <div class="row">
+        <div class="label"><b>Start OBS</b></div>
+        <div class="control">
+          <div class="seg">
+            <input type="radio" name="startWhen" id="startWithWoW" value="wow"><label for="startWithWoW">When WoW starts</label>
+            <input type="radio" name="startWhen" id="startWithApp" value="app"><label for="startWithApp">With Arena Recorder</label>
+          </div>
+        </div>
+      </div>
+      <div class="row">
+        <div class="label"><b>Close OBS when WoW closes</b>
+          <div class="hint">Only an OBS that Arena Recorder started, and never while it's recording something you started.</div>
+        </div>
+        <div class="control"><label class="switch"><input type="checkbox" id="closeOBSWithWoW"><span></span></label></div>
+      </div>
+      <div class="row">
+        <div class="label"><b>Where OBS is installed</b>
+          <div class="hint" id="obsFound"></div>
+          <div class="stack" style="margin-top:6px">
+            <div class="checks"><label><input type="checkbox" id="obsAuto"> Find it automatically</label></div>
+            <input type="text" id="obsPath" placeholder="e.g. C:\Program Files\obs-studio" spellcheck="false">
+            <div class="msg" id="obsPathMsg"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>World of Warcraft</h2>
+    <div class="row">
+      <div class="label"><b>Combat log folder</b>
+        <div class="hint">Your WoW <span class="code">_retail_\Logs</span> folder. Turn on Advanced Combat Logging in WoW (Options → Network) and type <span class="code">/combatlog</span> each session.</div>
+        <div class="hint" id="logsFound"></div>
+        <div class="stack" style="margin-top:6px">
+          <div class="checks"><label><input type="checkbox" id="logsAuto"> Find it automatically</label></div>
+          <input type="text" id="logsPath" placeholder="e.g. D:\Games\World of Warcraft\_retail_\Logs" spellcheck="false">
+          <div class="msg" id="logsMsg"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Recording</h2>
+    <div class="row">
+      <div class="label"><b>Record these brackets</b>
+        <div class="checks" style="margin-top:6px">
+          <label><input type="checkbox" class="bracket" value="2v2"> 2v2</label>
+          <label><input type="checkbox" class="bracket" value="3v3"> 3v3</label>
+          <label><input type="checkbox" class="bracket" value="Rated Solo Shuffle"> Solo Shuffle</label>
+        </div>
+        <div class="msg bad" id="bracketMsg"></div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="label"><b>Record skirmishes</b><div class="hint">Unrated arena matches.</div></div>
+      <div class="control"><label class="switch"><input type="checkbox" id="recordUnrated"><span></span></label></div>
+    </div>
+    <div class="row">
+      <div class="label"><b>Keep recording after the match ends</b><div class="hint">So the scoreboard is in the video.</div>
+        <div class="msg bad" id="stopMsg"></div></div>
+      <div class="control"><input type="number" id="stopDelaySeconds" min="0" max="120"><span>seconds</span></div>
+    </div>
+    <div class="row">
+      <div class="label"><b>Name files by matchup</b>
+        <div class="hint">2v2 and 3v3 get your team's comp, the other team's, and the result. Solo Shuffle teams change every round, so those are named by bracket.</div>
+        <div class="hint example mono">2026-11-28_14-28-02_3v3_RMP vs Cupid_loss.mp4</div>
+      </div>
+      <div class="control"><label class="switch"><input type="checkbox" id="renameRecordings"><span></span></label></div>
+    </div>
+    <div class="row">
+      <div class="label"><b>Delete old recordings automatically</b>
+        <div class="hint">Only recordings Arena Recorder saved; other files are never touched. Deleted recordings don't go to the Recycle Bin.</div>
+      </div>
+      <div class="control"><label class="switch"><input type="checkbox" id="cleanupEnabled"><span></span></label></div>
+    </div>
+    <div id="cleanupGroup" class="sub">
+      <div class="row">
+        <div class="label"><label class="checks"><span><input type="checkbox" id="cleanupAgeOn"> <b style="display:inline">Delete recordings older than</b></span></label></div>
+        <div class="control"><input type="number" id="cleanupAge" min="1" max="3650"><span>days</span></div>
+      </div>
+      <div class="row">
+        <div class="label"><label class="checks"><span><input type="checkbox" id="cleanupSizeOn"> <b style="display:inline">Keep all recordings under</b></span></label>
+          <div class="hint">The oldest are deleted first.</div></div>
+        <div class="control"><input type="number" id="cleanupSize" min="1" max="100000" step="any"><span>GB</span></div>
+      </div>
+      <div class="row">
+        <div class="label"><label class="checks"><span><input type="checkbox" id="keepWins"> <b style="display:inline">Never delete wins</b></span></label>
+          <div class="hint">Solo Shuffle recordings don't have a win or loss, so this doesn't keep them.</div></div>
+      </div>
+      <div class="msg bad" id="cleanupMsg"></div>
+    </div>
+    <div class="msg info" id="cleanupPreview" style="padding:0 0 10px"></div>
+    <div class="row">
+      <div class="label"><b>Warn when free space is below</b><div class="hint">Checked when a recording starts. 0 turns the warning off.</div>
+        <div class="msg bad" id="lowDiskMsg"></div></div>
+      <div class="control"><input type="number" id="lowDiskWarningGB" min="0" max="10000" step="any"><span>GB</span></div>
+    </div>
+    <details>
+      <summary>Safety stop</summary>
+      <div class="row">
+        <div class="label"><b>Stop any recording after</b><div class="hint">In case a match end is never seen.</div>
+          <div class="msg bad" id="maxMsg"></div></div>
+        <div class="control"><input type="number" id="maxMatchMinutes" min="1" max="180"><span>minutes</span></div>
+      </div>
+    </details>
+  </section>
+
+  <section>
+    <h2>Comp names</h2>
+    <p class="hint" style="margin-top:-4px">Add names for comps, or change the built-in ones. List who's in it with <b>+</b> between them: a class (<span class="code">Rogue</span>), a spec and class (<span class="code">Feral Druid</span>, <span class="code">Ret Paladin</span>), <span class="code">Priest healer</span>, or <span class="code">any healer</span>. Comps without a name are shown by spec, like <span class="code">DH Hunter Disc</span>.</p>
+    <div id="comps"></div>
+    <button type="button" id="addComp">+ Add comp name</button>
+    <details>
+      <summary>Built-in names</summary>
+      <div class="builtins" id="builtins"></div>
+    </details>
+  </section>
+
+  <section>
+    <h2>App</h2>
+    <div class="row">
+      <div class="label"><b>Show notifications</b><div class="hint">When a recording starts and when it's saved. Problems are always shown.</div></div>
+      <div class="control"><label class="switch"><input type="checkbox" id="showNotifications"><span></span></label></div>
+    </div>
+    <div class="row" id="startupRow">
+      <div class="label"><b>Start with Windows</b><div class="hint">Runs in the tray when you sign in.</div></div>
+      <div class="control"><label class="switch"><input type="checkbox" id="startWithWindows"><span></span></label></div>
+    </div>
+    <div class="row">
+      <div class="label"><b>Check for updates automatically</b><div class="hint">Once a day. Updates are only installed when you choose to.</div></div>
+      <div class="control"><label class="switch"><input type="checkbox" id="checkForUpdates"><span></span></label></div>
+    </div>
+    <div class="row">
+      <div class="label"><b id="verTitle">Version</b>
+        <div class="hint" id="verText"></div>
+        <div class="msg" id="updMsg"></div>
+        <div class="notes hidden" id="updNotes"></div>
+      </div>
+      <div class="control">
+        <button type="button" id="checkUpd">Check now</button>
+        <button type="button" class="primary hidden" id="installUpd">Install</button>
+      </div>
+    </div>
+    <p class="hint" style="margin:10px 0 12px">Settings are saved to <span class="mono" id="cfgPath"></span></p>
+  </section>
+</main>
+
+<footer id="footer" class="hidden">
+  <div class="status" id="saveStatus">No changes.</div>
+  <button type="button" id="revert" class="hidden">Undo changes</button>
+  <button type="button" class="primary" id="save" disabled>Save</button>
+</footer>
+
+<script>
+(() => {
+  const token = new URLSearchParams(location.search).get("t") || "";
+  const $ = (id) => document.getElementById(id);
+  const api = (path, body) => fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: Object.assign({ "X-Token": token }, body ? { "Content-Type": "application/json" } : {}),
+    body: body ? JSON.stringify(body) : undefined,
+  }).then(r => { if (!r.ok && r.status !== 400) throw new Error("HTTP " + r.status); return r.json(); });
+
+  let original = null;   // settings as loaded / last saved
+  let loaded = null;     // full payload from the server
+  let extraBrackets = []; // bracket names in config.json that this page has no checkbox for
+  const KNOWN = ["2v2", "3v3", "Rated Solo Shuffle", "Skirmish"];
+
+  function setMsg(el, kind, text) { el.className = "msg " + (kind || ""); el.textContent = text || ""; }
+
+  function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+
+  // ----- compNames editor -----
+  function addCompRow(name, def) {
+    const row = document.createElement("div");
+    row.className = "comp";
+    row.innerHTML = `<input type="text" class="cname" placeholder="Name, e.g. RMD" spellcheck="false">
+      <input type="text" class="cdef" placeholder="e.g. Rogue + Mage + Druid healer" spellcheck="false">
+      <button type="button" class="ghost" title="Remove">✕</button>
+      <div class="msg"></div>`;
+    const [n, d, del, msg] = row.children;
+    n.value = name || ""; d.value = def || "";
+    const check = debounce(() => {
+      if (!d.value.trim()) { setMsg(msg, "", ""); d.classList.remove("invalid"); return; }
+      api("/api/check", { kind: "comp", value: d.value }).then(r => {
+        setMsg(msg, r.ok ? "info" : "bad", r.message); d.classList.toggle("invalid", !r.ok);
+      }).catch(() => {});
+    }, 300);
+    d.addEventListener("input", () => { check(); changed(); });
+    n.addEventListener("input", changed);
+    del.addEventListener("click", () => { row.remove(); changed(); });
+    $("comps").appendChild(row);
+    if (def) check();
+    return row;
+  }
+
+  function readComps() {
+    const out = {};
+    for (const row of $("comps").children) {
+      const n = row.querySelector(".cname").value.trim(), d = row.querySelector(".cdef").value.trim();
+      if (n || d) out[n] = d;
+    }
+    return out;
+  }
+
+  // ----- form <-> config -----
+  function fill(p) {
+    const c = p.config;
+    $("setupWS").checked = c.setupOBSWebSocket;
+    $("obsPassword").value = c.obs.password || "";
+    $("obsHost").value = c.obs.host; $("obsPort").value = c.obs.port;
+    $("manageOBS").checked = c.manageOBS;
+    $(c.startOBSWithWoW ? "startWithWoW" : "startWithApp").checked = true;
+    $("closeOBSWithWoW").checked = c.closeOBSWithWoW;
+    $("obsAuto").checked = c.obsPath === "auto"; $("obsPath").value = c.obsPath === "auto" ? "" : c.obsPath;
+    $("logsAuto").checked = c.wowLogsFolder === "auto"; $("logsPath").value = c.wowLogsFolder === "auto" ? "" : c.wowLogsFolder;
+    const br = (c.brackets || []);
+    extraBrackets = br.filter(b => !KNOWN.some(k => k.toLowerCase() === b.toLowerCase()));
+    document.querySelectorAll(".bracket").forEach(cb => {
+      cb.checked = br.length === 0 || br.some(b => b.toLowerCase() === cb.value.toLowerCase());
+    });
+    $("recordUnrated").checked = c.recordUnrated;
+    $("stopDelaySeconds").value = c.stopDelaySeconds;
+    $("maxMatchMinutes").value = c.maxMatchMinutes;
+    $("renameRecordings").checked = c.renameRecordings;
+    $("showNotifications").checked = c.showNotifications;
+    const cl = c.cleanup || {};
+    $("cleanupEnabled").checked = !!cl.enabled;
+    $("cleanupAgeOn").checked = cl.maxAgeDays > 0; $("cleanupAge").value = cl.maxAgeDays > 0 ? cl.maxAgeDays : 30;
+    $("cleanupSizeOn").checked = cl.maxTotalGB > 0; $("cleanupSize").value = cl.maxTotalGB > 0 ? cl.maxTotalGB : 100;
+    $("keepWins").checked = !!cl.keepWins;
+    $("lowDiskWarningGB").value = c.lowDiskWarningGB;
+    $("checkForUpdates").checked = c.checkForUpdates;
+    $("comps").innerHTML = "";
+    Object.keys(c.compNames || {}).sort().forEach(k => addCompRow(k, c.compNames[k]));
+    if (p.startWithWindows === null || p.startWithWindows === undefined) $("startupRow").classList.add("hidden");
+    else $("startWithWindows").checked = p.startWithWindows;
+    syncEnabled();
+  }
+
+  function read() {
+    const c = JSON.parse(JSON.stringify(loaded.config));
+    c.setupOBSWebSocket = $("setupWS").checked;
+    c.obs.password = $("obsPassword").value;
+    c.obs.host = $("obsHost").value.trim() || "127.0.0.1";
+    c.obs.port = parseInt($("obsPort").value, 10) || 0;
+    c.manageOBS = $("manageOBS").checked;
+    c.startOBSWithWoW = $("startWithWoW").checked;
+    c.closeOBSWithWoW = $("closeOBSWithWoW").checked;
+    c.obsPath = $("obsAuto").checked ? "auto" : ($("obsPath").value.trim() || "auto");
+    c.wowLogsFolder = $("logsAuto").checked ? "auto" : ($("logsPath").value.trim() || "auto");
+    const boxes = [...document.querySelectorAll(".bracket")];
+    const on = boxes.filter(b => b.checked).map(b => b.value);
+    c.recordUnrated = $("recordUnrated").checked;
+    c.recordRated = true;
+    if (on.length === boxes.length && extraBrackets.length === 0) {
+      c.brackets = []; // everything
+    } else {
+      c.brackets = on.concat(extraBrackets);
+      if (c.recordUnrated) c.brackets.push("Skirmish");
+    }
+    c.stopDelaySeconds = parseInt($("stopDelaySeconds").value, 10);
+    if (isNaN(c.stopDelaySeconds)) c.stopDelaySeconds = -1;
+    c.maxMatchMinutes = parseInt($("maxMatchMinutes").value, 10) || 0;
+    c.renameRecordings = $("renameRecordings").checked;
+    c.showNotifications = $("showNotifications").checked;
+    const num = (id) => { const v = parseFloat($(id).value); return isNaN(v) ? -1 : v; };
+    c.cleanup = {
+      enabled: $("cleanupEnabled").checked,
+      maxAgeDays: $("cleanupAgeOn").checked ? Math.round(num("cleanupAge")) : 0,
+      maxTotalGB: $("cleanupSizeOn").checked ? num("cleanupSize") : 0,
+      keepWins: $("keepWins").checked,
+    };
+    c.lowDiskWarningGB = num("lowDiskWarningGB");
+    c.checkForUpdates = $("checkForUpdates").checked;
+    c.compNames = readComps();
+    return { config: c, startWithWindows: $("startupRow").classList.contains("hidden") ? null : $("startWithWindows").checked };
+  }
+
+  function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+
+  function changed() {
+    syncEnabled();
+    previewCleanup();
+    const dirty = original && !same(read(), original);
+    $("save").disabled = !dirty;
+    $("revert").classList.toggle("hidden", !dirty);
+    const s = $("saveStatus");
+    if (dirty) { s.className = "status"; s.textContent = "You have unsaved changes."; }
+    else if (!s.classList.contains("ok")) { s.className = "status"; s.textContent = "No changes."; }
+    const none = ![...document.querySelectorAll(".bracket")].some(b => b.checked) && !$("recordUnrated").checked;
+    setMsg($("bracketMsg"), "bad", none ? "Nothing would be recorded. Tick at least one." : "");
+    if (none) $("save").disabled = true;
+  }
+
+  function syncEnabled() {
+    $("cleanupGroup").classList.toggle("disabled", !$("cleanupEnabled").checked);
+    $("cleanupAge").disabled = !$("cleanupAgeOn").checked;
+    $("cleanupSize").disabled = !$("cleanupSizeOn").checked;
+    $("manualGroup").classList.toggle("hidden", $("setupWS").checked);
+    $("manageGroup").classList.toggle("disabled", !$("manageOBS").checked);
+    $("obsPath").classList.toggle("hidden", $("obsAuto").checked);
+    $("obsPathMsg").classList.toggle("hidden", $("obsAuto").checked);
+    $("logsPath").classList.toggle("hidden", $("logsAuto").checked);
+    $("logsMsg").classList.toggle("hidden", $("logsAuto").checked);
+  }
+
+  // ----- live checks -----
+  const checkLogs = debounce(() => {
+    const v = $("logsPath").value.trim();
+    if (!v) { setMsg($("logsMsg"), "", ""); $("logsPath").classList.remove("invalid"); return; }
+    api("/api/check", { kind: "logsFolder", value: v }).then(r => {
+      const warn = r.ok && r.message && r.message.startsWith("Folder found, but");
+      setMsg($("logsMsg"), r.ok ? (warn ? "warn" : "ok") : "bad", r.message);
+      $("logsPath").classList.toggle("invalid", !r.ok);
+    }).catch(() => {});
+  }, 300);
+  const checkObs = debounce(() => {
+    const v = $("obsPath").value.trim();
+    if (!v) { setMsg($("obsPathMsg"), "", ""); $("obsPath").classList.remove("invalid"); return; }
+    api("/api/check", { kind: "obsPath", value: v }).then(r => {
+      setMsg($("obsPathMsg"), r.ok ? "ok" : "bad", r.message);
+      $("obsPath").classList.toggle("invalid", !r.ok);
+    }).catch(() => {});
+  }, 300);
+
+  // ----- status -----
+  function showStatus(s) {
+    let text, color;
+    if (s.recording) { text = "Recording " + s.match; color = "red"; }
+    else if (s.logsError) { text = "Can't find WoW's Logs folder"; color = ""; }
+    else if (s.obsSetup && s.obsWebSocketOff) { text = "OBS needs restarting"; color = ""; }
+    else if (s.combatLogOff) { text = "Type /combatlog in WoW"; color = ""; }
+    else if (s.sceneMissing) { text = "OBS scene doesn't show WoW"; color = ""; }
+    else if (s.obs === "needs-password") { text = "OBS needs its password"; color = ""; }
+    else if (s.obs === "bad-password") { text = "OBS rejected the password"; color = ""; }
+    else if (s.paused) { text = "Paused"; color = "amber"; }
+    else if (s.obs === "connected") { text = "Connected to OBS – ready"; color = "green"; }
+    else if (loaded && loaded.config.manageOBS && loaded.config.startOBSWithWoW && !s.wowRunning) { text = "Ready – OBS starts with WoW"; color = "green"; }
+    else { text = "Waiting for OBS"; color = ""; }
+    $("pillText").textContent = text; $("pillDot").className = "dot " + color;
+    const c = $("obsConn");
+    const auto = s.obsSetup;
+    if (s.obs === "connected") setMsg(c, "ok", "✓ Connected to OBS.");
+    else if (auto && s.obsWebSocketOff) setMsg(c, "bad", "OBS is open with its WebSocket server off. Close OBS and it will be turned on before OBS next starts.");
+    else if (auto && (s.obs === "bad-password" || s.obs === "needs-password")) setMsg(c, "bad", "OBS didn't accept the password from its own settings. Close OBS and open it again.");
+    else if (s.obs === "bad-password") setMsg(c, "bad", "OBS rejected this password.");
+    else if (s.obs === "needs-password") setMsg(c, "bad", "OBS is asking for a password.");
+    else setMsg(c, "info", "Not connected to OBS right now" + (s.wowRunning ? "." : " (that's normal until WoW starts, if OBS starts with WoW)."));
+  }
+  function pollStatus() { api("/api/status").then(showStatus).catch(() => {}); }
+
+  // ----- save -----
+  function showErrors(errs) {
+    const map = { wowLogsFolder: "logsMsg", obsPath: "obsPathMsg", "obs.port": "portMsg",
+      stopDelaySeconds: "stopMsg", maxMatchMinutes: "maxMsg", recordRated: "bracketMsg",
+      "cleanup.maxAgeDays": "cleanupMsg", "cleanup.maxTotalGB": "cleanupMsg", lowDiskWarningGB: "lowDiskMsg" };
+    let first = "";
+    for (const [k, v] of Object.entries(errs)) {
+      if (map[k]) { setMsg($(map[k]), "bad", v); if (k === "obs.port") { $("setupWS").checked = false; syncEnabled(); }
+        if (k === "maxMatchMinutes") $("maxMsg").closest("details").open = true; }
+      if (k.startsWith("compNames.")) {
+        const name = k.slice(10);
+        for (const row of $("comps").children) {
+          if (row.querySelector(".cname").value.trim() === name) setMsg(row.querySelector(".msg"), "bad", v);
+        }
+      }
+      if (!first) first = v;
+    }
+    const s = $("saveStatus"); s.className = "status bad";
+    s.textContent = "Not saved: " + (first || "please fix the highlighted settings.");
+  }
+
+  $("save").addEventListener("click", () => {
+    const body = read();
+    $("save").disabled = true;
+    api("/api/settings", body).then(r => {
+      if (!r.ok) { showErrors(r.errors || {}); $("save").disabled = false; return; }
+      original = body;
+      loaded.config = body.config;
+      const s = $("saveStatus"); s.className = "status ok"; s.textContent = "Saved. Changes are in effect now.";
+      $("revert").classList.add("hidden");
+      setTimeout(() => { if (s.classList.contains("ok")) { s.className = "status"; s.textContent = "No changes."; } }, 4000);
+      pollStatus();
+    }).catch(e => {
+      const s = $("saveStatus"); s.className = "status bad";
+      s.textContent = "Couldn't reach Arena Recorder. Is it still running? (" + e.message + ")";
+      $("save").disabled = false;
+    });
+  });
+  $("revert").addEventListener("click", () => { fill(loaded); changed(); });
+
+  // ----- setup check -----
+  const ICON = { ok: "✓", bad: "✕", warn: "!", wait: "…" };
+  let checkBusy = false;
+  function loadChecklist() {
+    if (checkBusy) return;
+    checkBusy = true;
+    api("/api/checklist").then(r => renderChecklist(r.items || [])).catch(() => {}).finally(() => { checkBusy = false; });
+  }
+  let sceneMsg = "";
+  function renderChecklist(items) {
+    const box = $("checklist"); box.innerHTML = "";
+    for (const it of items) {
+      const row = document.createElement("div"); row.className = "citem";
+      const ic = document.createElement("div"); ic.className = "cicon " + it.state; ic.textContent = ICON[it.state] || "";
+      const t = document.createElement("b"); t.textContent = it.title;
+      const d = document.createElement("div"); d.className = "hint"; d.textContent = it.detail;
+      row.append(ic, t, d);
+      if (it.action === "create-scene") {
+        const b = document.createElement("button"); b.type = "button";
+        b.textContent = it.state === "bad" ? "Add a WoW scene to OBS" : "Capture the WoW window instead";
+        const m = document.createElement("div"); m.className = "msg info"; m.textContent = sceneMsg;
+        b.addEventListener("click", () => {
+          b.disabled = true; sceneMsg = "Working…"; m.textContent = sceneMsg;
+          api("/api/obs/create-scene", {}).then(r => {
+            sceneMsg = r.ok ? "" : r.message; loadChecklist();
+            if (r.ok) setMsg($("sceneDone"), "ok", "✓ Added the scene \u201cArena Recorder\u201d to OBS and switched to it. Start a skirmish to check the video.");
+          }).catch(e => { sceneMsg = e.message; m.textContent = sceneMsg; b.disabled = false; });
+        });
+        row.append(b, m);
+      }
+      box.append(row);
+    }
+  }
+  $("recheck").addEventListener("click", loadChecklist);
+
+  // ----- cleanup preview -----
+  const previewCleanup = debounce(() => {
+    if (!loaded) return;
+    const c = read().config.cleanup;
+    api("/api/cleanup/preview", c).then(r => {
+      let t = r.count === 0 ? "Arena Recorder hasn't saved any recordings yet."
+        : `Arena Recorder has saved ${r.count} recording${r.count === 1 ? "" : "s"} (${r.total}) that it can clean up.`;
+      if (c.enabled && r.count > 0) t += r.deleteCount ? ` With these settings, ${r.deleteCount} (${r.free}) will be deleted when you save.` : " With these settings, none need deleting right now.";
+      if (r.lastCleanup) t += " Last cleanup: " + r.lastCleanup + ".";
+      setMsg($("cleanupPreview"), r.deleteCount && c.enabled ? "warn" : "info", t);
+    }).catch(() => {});
+  }, 250);
+
+  // ----- updates -----
+  function renderUpdate(u) {
+    $("verTitle").textContent = "Version " + u.current;
+    const notes = $("updNotes"), msg = $("updMsg");
+    $("checkUpd").classList.toggle("hidden", !u.enabled);
+    $("checkForUpdates").closest(".row").classList.toggle("disabled", !u.enabled);
+    $("installUpd").classList.add("hidden"); notes.classList.add("hidden");
+    if (!u.enabled) { $("verText").textContent = "This copy wasn't set up to update itself."; setMsg(msg, "", ""); return; }
+    const when = u.lastChecked && !u.lastChecked.startsWith("0001") ? "Last checked " + new Date(u.lastChecked).toLocaleString() + "." : "";
+    $("verText").textContent = when;
+    $("checkUpd").disabled = u.checking || u.installing;
+    if (u.installing) { setMsg(msg, "info", "Installing the update… Arena Recorder will restart by itself."); return; }
+    if (u.checking) { setMsg(msg, "info", "Checking…"); return; }
+    if (u.error) { setMsg(msg, "bad", u.error); }
+    else if (u.available) { setMsg(msg, "ok", "Version " + u.available.version + " is available."); }
+    else if (when) { setMsg(msg, "ok", "✓ You have the latest version."); }
+    else setMsg(msg, "", "");
+    if (u.available) {
+      $("installUpd").classList.remove("hidden"); $("installUpd").disabled = false;
+      $("installUpd").textContent = "Install " + u.available.version;
+      if (u.available.notes) { notes.textContent = u.available.notes; notes.classList.remove("hidden"); }
+    }
+  }
+  function loadUpdate() { api("/api/update").then(renderUpdate).catch(() => {
+    if ($("installUpd").disabled) setMsg($("updMsg"), "info", "Arena Recorder is restarting. Open Settings again from the tray icon in a moment.");
+  }); }
+  $("checkUpd").addEventListener("click", () => { setMsg($("updMsg"), "info", "Checking…"); $("checkUpd").disabled = true; api("/api/update", { action: "check" }).then(renderUpdate).catch(() => {}); });
+  $("installUpd").addEventListener("click", () => {
+    if (!confirm($("installUpd").textContent.replace("Install", "Install Arena Recorder") + " now?\n\nIt restarts by itself, and OBS stays open.")) return;
+    $("installUpd").disabled = true; api("/api/update", { action: "install" }).then(renderUpdate).catch(() => {}); });
+
+  // ----- wiring -----
+  $("togglePw").addEventListener("click", () => {
+    const pw = $("obsPassword"); const show = pw.type === "password";
+    pw.type = show ? "text" : "password"; $("togglePw").textContent = show ? "Hide" : "Show";
+  });
+  $("addComp").addEventListener("click", () => { addCompRow("", "").querySelector(".cname").focus(); changed(); });
+  $("logsPath").addEventListener("input", checkLogs);
+  $("obsPath").addEventListener("input", checkObs);
+  $("setupWS").addEventListener("change", () => { syncEnabled(); if (!$("setupWS").checked && !$("obsPassword").value) $("obsPassword").focus(); });
+  document.querySelectorAll("input").forEach(i => { i.addEventListener("input", changed); i.addEventListener("change", changed); });
+  window.addEventListener("keydown", e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (!$("save").disabled) $("save").click(); }
+  });
+  window.addEventListener("beforeunload", e => { if (!$("save").disabled) { e.preventDefault(); e.returnValue = ""; } });
+
+  api("/api/settings").then(p => {
+    loaded = p;
+    fill(p);
+    original = read();
+    const d = p.detected || {};
+    $("logsFound").innerHTML = "";
+    const lf = document.createElement("span");
+    lf.className = "mono";
+    if (d.logsFolder) { $("logsFound").append("Found automatically: "); lf.textContent = d.logsFolder; $("logsFound").append(lf); }
+    else $("logsFound").textContent = "Couldn't find it automatically. Untick \"Find it automatically\" and paste the folder.";
+    if (d.canManageOBS) {
+      if (d.obsPath) { $("obsFound").append("Found automatically: "); const s = document.createElement("span"); s.className = "mono"; s.textContent = d.obsPath; $("obsFound").append(s); }
+      else $("obsFound").textContent = "Couldn't find OBS automatically. Untick \"Find it automatically\" and paste the folder it's installed in.";
+    }
+    const b = $("builtins");
+    (p.builtinComps || []).forEach(([n, def]) => {
+      const bn = document.createElement("b"); bn.textContent = n;
+      const bd = document.createElement("span"); bd.textContent = def;
+      b.append(bn, bd);
+    });
+    $("cfgPath").textContent = p.configPath || "";
+    if (!$("logsAuto").checked) checkLogs();
+    if (!$("obsAuto").checked) checkObs();
+    $("loading").classList.add("hidden"); $("main").classList.remove("hidden"); $("footer").classList.remove("hidden");
+    changed();
+    if (!p.config.setupOBSWebSocket && !p.config.obs.password) $("obsPassword").focus();
+    pollStatus(); setInterval(pollStatus, 2000);
+    loadChecklist(); setInterval(loadChecklist, 6000);
+    loadUpdate(); setInterval(loadUpdate, 4000);
+  }).catch(e => {
+    $("loading").textContent = "Couldn't load settings. Close this window and open Settings again from the tray icon. (" + e.message + ")";
+  });
+})();
+</script>
+</body>
+</html>
