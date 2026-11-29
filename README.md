@@ -71,4 +71,4 @@ The second argument is the GitHub repository it checks for updates. Leave it out
 
 ## Releases
 
-Pushing a tag like `v1.2.3` runs [the release workflow](.github/workflows/release.yml): it runs the tests, builds `ArenaRecorder.exe` with that version, and publishes a GitHub release with the exe and `ArenaRecorder.exe.sha256` attached. The release notes come from `release-notes/v1.2.3.md` if that file exists. Installed copies find the new release within a day and offer to install it.
+The [release workflow](.github/workflows/release.yml) runs the tests, builds `ArenaRecorder.exe` with the version you give it, and publishes a GitHub release with the exe and `ArenaRecorder.exe.sha256` attached. Start it from **Actions → Release → Run workflow** and type the version (like `1.2.3`), or push a tag like `v1.2.3`. The release notes come from `release-notes/v1.2.3.md` if that file exists. Installed copies find the new release within a day and offer to install it.

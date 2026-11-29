@@ -1,7 +1,17 @@
 name: Release
 
-# Push a tag like v1.2.3 to build ArenaRecorder.exe and publish it as a release.
+# Two ways to publish a release:
+#  - Actions tab > Release > Run workflow, and type the version (e.g. 1.2.3), or
+#  - push a tag like v1.2.3.
+# Either way it runs the tests, builds ArenaRecorder.exe with that version and
+# publishes a release with the exe and its SHA-256 attached. Installed copies
+# find it within a day and offer to install it.
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, like 1.2.3 (must be higher than the last one)"
+        required: true
   push:
     tags: ["v*.*.*"]
 
@@ -14,6 +24,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Work out the version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            v="${INPUT_VERSION#v}"
+          else
+            v="${GITHUB_REF_NAME#v}"
+          fi
+          if ! echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Version must look like 1.2.3, got '$v'"
+            exit 1
+          fi
+          if gh release view "v$v" >/dev/null 2>&1; then
+            echo "::error::Release v$v already exists"
+            exit 1
+          fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+        shell: bash
+
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -22,18 +53,19 @@ jobs:
         run: go test ./...
 
       - name: Build
-        run: ./build.sh "${GITHUB_REF_NAME#v}" "${GITHUB_REPOSITORY}"
+        run: ./build.sh "$VERSION" "$GITHUB_REPOSITORY"
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          notes="release-notes/${GITHUB_REF_NAME}.md"
+          notes="release-notes/v${VERSION}.md"
           if [ -f "$notes" ]; then
             set -- --notes-file "$notes"
           else
             set -- --generate-notes
           fi
-          gh release create "$GITHUB_REF_NAME" \
+          gh release create "v${VERSION}" \
             dist/ArenaRecorder.exe dist/ArenaRecorder.exe.sha256 \
-            --title "Arena Recorder ${GITHUB_REF_NAME#v}" "$@"
+            --target "$GITHUB_SHA" \
+            --title "Arena Recorder ${VERSION}" "$@"
