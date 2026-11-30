@@ -18,13 +18,14 @@ import (
 // ---------------------------------------------------------------------------
 
 type RecordingEntry struct {
-	Path    string    `json:"path"`
-	SavedAt time.Time `json:"savedAt"`
-	Bracket string    `json:"bracket"`
-	Rated   bool      `json:"rated"`
-	Matchup string    `json:"matchup,omitempty"`
-	Result  string    `json:"result,omitempty"` // "win", "loss" or ""
-	Size    int64     `json:"size"`
+	Path    string      `json:"path"`
+	SavedAt time.Time   `json:"savedAt"`
+	Bracket string      `json:"bracket"`
+	Rated   bool        `json:"rated"`
+	Matchup string      `json:"matchup,omitempty"`
+	Result  string      `json:"result,omitempty"` // "win", "loss" or ""
+	Size    int64       `json:"size"`
+	Upload  *UploadInfo `json:"upload,omitempty"`
 }
 
 type ledgerFile struct {
@@ -59,6 +60,9 @@ func (l *Ledger) Add(r RecordingEntry) {
 	defer l.mu.Unlock()
 	for i, old := range l.data.Recordings {
 		if strings.EqualFold(old.Path, r.Path) {
+			if r.Upload == nil {
+				r.Upload = old.Upload
+			}
 			l.data.Recordings[i] = r
 			_ = l.saveLocked()
 			return
@@ -66,6 +70,19 @@ func (l *Ledger) Add(r RecordingEntry) {
 	}
 	l.data.Recordings = append(l.data.Recordings, r)
 	_ = l.saveLocked()
+}
+
+// Update changes one recording's entry and saves the list.
+func (l *Ledger) Update(path string, fn func(*RecordingEntry)) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for i := range l.data.Recordings {
+		if strings.EqualFold(l.data.Recordings[i].Path, path) {
+			fn(&l.data.Recordings[i])
+			return l.saveLocked()
+		}
+	}
+	return fmt.Errorf("no recording %s", filepath.Base(path))
 }
 
 func (l *Ledger) Entries() []RecordingEntry {
@@ -202,6 +219,9 @@ func PlanCleanup(entries []RecordingEntry, c CleanupConfig, now time.Time) Clean
 		if now.Sub(f.SavedAt) < minAge {
 			return false
 		}
+		if f.Upload != nil && f.Upload.State == "queued" {
+			return false // still to be uploaded
+		}
 		return !(c.KeepWins && f.Result == "win")
 	}
 	chosen := map[string]bool{}
@@ -315,6 +335,10 @@ func (e *Engine) recordSaved(path string, m Match) {
 	}
 	e.ledger.Add(RecordingEntry{Path: path, SavedAt: m.StartedAt, Bracket: m.Bracket, Rated: m.Rated,
 		Matchup: m.Matchup, Result: m.Result, Size: size})
+	if e.uploads != nil && e.cfg.Sharing.YouTube {
+		up := e.uploads
+		go func() { _ = up.Enqueue(path, false) }()
+	}
 	e.runCleanup()
 }
 

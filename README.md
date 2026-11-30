@@ -54,6 +54,19 @@ Needs Windows 10 or 11 and [OBS Studio](https://obsproject.com).
 - **Updates:** copies set up for updates check once a day and tell you when a new version is out. Nothing is installed until you choose to. The download is checked against its published checksum, and it's never installed during a match. OBS stays open while it restarts.
 - **Where its files live:** settings, the log and the list of saved recordings are in `%APPDATA%\ArenaRecorder`.
 
+## Sharing matches with your team
+
+Arena Recorder can upload each recording to your YouTube channel (unlisted by default, so only people with the link can watch) and post the link in a Discord channel. Turn it on under **Sharing** in Settings.
+
+- **Connecting YouTube (once, about 10 minutes):** uploads go through your own free Google Cloud project, so no one else is involved. Settings walks you through it: create a project, enable the YouTube Data API v3, set up the Google Auth Platform (audience *External*, then **Publish app**), create a *Desktop app* client, and paste its client ID and secret into Settings. When you connect, Google warns that it *hasn't verified this app*. That's expected for your own project: click **Advanced → Go to Arena Recorder**.
+- **Publish the app:** in the Google Auth Platform, under Audience, click **Publish app**. Projects left in *Testing* stop working after 7 days.
+- **What gets uploaded:** choose the brackets (and whether skirmishes go up too), who can watch, a playlist, and how titles look, e.g. `3v3 · RMP vs Cupid · Win · Nov 28, 2026`. Any recording can also be uploaded by hand from the list in Settings.
+- **It won't lag your games:** uploads pause while you're in a match and carry on afterwards. You can also make them wait until WoW is closed, or cap the upload speed. Interrupted uploads continue where they stopped, even after a restart.
+- **Limits:** YouTube allows 100 uploads a day through the API. If that's reached, uploads continue after midnight Pacific time. Videos longer than 15 minutes (Solo Shuffle, usually) need a [verified YouTube account](https://www.youtube.com/verify).
+- **Discord:** paste a channel webhook (channel settings → Integrations → Webhooks → New Webhook → Copy Webhook URL) and each upload's link is posted there.
+- **Cleanup** never deletes a recording that's still waiting to upload.
+- Your YouTube sign-in is stored encrypted for your Windows account in `%APPDATA%\ArenaRecorder`. **Disconnect** in Settings removes it and revokes it with Google.
+
 ## Uninstall
 
 Untick *Start with Windows*, quit it, then delete the exe and the `%APPDATA%\ArenaRecorder` folder.

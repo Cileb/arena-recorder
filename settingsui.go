@@ -30,6 +30,9 @@ type SettingsUI struct {
 	GetStartup func() bool
 	SetStartup func(bool) error
 	Updates    *UpdateManager
+	OpenURL    func(string) // opens a page in the user's browser
+	// tests only: accept a non-Discord webhook (a fake server).
+	allowTestWebhook func(string) bool
 }
 
 func NewSettingsUI(e *Engine) (*SettingsUI, error) {
@@ -51,6 +54,12 @@ func NewSettingsUI(e *Engine) (*SettingsUI, error) {
 	mux.HandleFunc("/api/obs/create-scene", ui.createScene)
 	mux.HandleFunc("/api/cleanup/preview", ui.cleanupPreview)
 	mux.HandleFunc("/api/update", ui.update)
+	mux.HandleFunc("/api/sharing", ui.sharing)
+	mux.HandleFunc("/api/youtube/connect", ui.youtubeConnect)
+	mux.HandleFunc("/api/youtube/disconnect", ui.youtubeDisconnect)
+	mux.HandleFunc("/api/upload", ui.uploadAction)
+	mux.HandleFunc("/api/discord/test", ui.discordTest)
+	mux.HandleFunc(oauthCallbackPath, ui.oauthCallback)
 	ui.srv = &http.Server{Handler: ui.guard(mux), ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = ui.srv.Serve(ln) }()
 	return ui, nil
@@ -74,6 +83,11 @@ func (ui *SettingsUI) guard(next http.Handler) http.Handler {
 		tok := r.Header.Get("X-Token")
 		if r.URL.Path == "/" {
 			tok = r.URL.Query().Get("t")
+		}
+		if r.URL.Path == oauthCallbackPath && r.Method == http.MethodGet {
+			// Google's redirect after sign-in can't carry the token; the
+			// one-time state value in it is checked instead.
+			tok = ui.token
 		}
 		if subtle.ConstantTimeCompare([]byte(tok), []byte(ui.token)) != 1 {
 			http.Error(w, "forbidden", http.StatusForbidden)
@@ -316,6 +330,13 @@ func normalizeConfig(c Config) Config {
 	if c.Brackets == nil {
 		c.Brackets = []string{}
 	}
+	c.Sharing.ClientID = strings.TrimSpace(c.Sharing.ClientID)
+	c.Sharing.ClientSecret = strings.TrimSpace(c.Sharing.ClientSecret)
+	c.Sharing.DiscordWebhook = strings.TrimSpace(c.Sharing.DiscordWebhook)
+	c.Sharing.Playlist = strings.TrimSpace(c.Sharing.Playlist)
+	if c.Sharing.Brackets == nil {
+		c.Sharing.Brackets = []string{}
+	}
 	if c.CompNames == nil {
 		c.CompNames = map[string]string{}
 	}
@@ -366,6 +387,27 @@ func ValidateConfig(c Config, p Platform) map[string]string {
 	}
 	if c.LowDiskWarningGB < 0 || c.LowDiskWarningGB > 10000 {
 		errs["lowDiskWarningGB"] = "Use 0 to 10000 GB."
+	}
+	sh := c.Sharing
+	switch sh.Privacy {
+	case "unlisted", "private", "public":
+	default:
+		errs["sharing.privacy"] = "Choose unlisted, private or public."
+	}
+	if sh.ClientID != "" && !strings.HasSuffix(strings.TrimSpace(sh.ClientID), ".apps.googleusercontent.com") {
+		errs["sharing.clientId"] = "That doesn't look like a client ID. It ends in .apps.googleusercontent.com."
+	}
+	if sh.DiscordWebhook != "" && !discordWebhookURL.MatchString(strings.TrimSpace(sh.DiscordWebhook)) {
+		errs["sharing.discordWebhook"] = "That isn't a Discord webhook link. It starts with https://discord.com/api/webhooks/."
+	}
+	if sh.MaxUploadMbps < 0 || sh.MaxUploadMbps > 10000 {
+		errs["sharing.maxUploadMbps"] = "Use 0 (no limit) up to 10000."
+	}
+	if len([]rune(sh.TitleFormat)) > 200 {
+		errs["sharing.titleFormat"] = "Keep it under 200 characters."
+	}
+	if len([]rune(sh.Playlist)) > 150 {
+		errs["sharing.playlist"] = "Keep it under 150 characters."
 	}
 	if !c.RecordRated && !c.RecordUnrated {
 		errs["recordRated"] = "With both off, nothing would be recorded."

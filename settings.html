@@ -43,13 +43,27 @@
   .code { white-space: nowrap; background: var(--chip); padding: 0 4px; border-radius: 4px; }
   .control { flex: none; display: flex; align-items: center; gap: 8px; }
   .stack { display: flex; flex-direction: column; gap: 6px; width: 100%; }
-  input[type=text], input[type=password], input[type=number] {
+  input[type=text], input[type=password], input[type=number], select {
     font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--field-line);
     border-radius: 6px; padding: 6px 9px; width: 100%; }
+  select { width: auto; }
+  .guide { margin: 4px 0 10px; padding: 10px 12px 4px; background: var(--chip); border-radius: 8px; font-size: 13px; }
+  .guide ol { margin: 6px 0 8px; padding-left: 20px; }
+  .guide li { margin-bottom: 5px; }
+  .field { display: grid; grid-template-columns: 110px 1fr; gap: 6px 10px; align-items: center; margin: 8px 0; }
+  .account { display: flex; align-items: center; gap: 10px; padding: 10px 0; }
+  .rec { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 8px 0; border-top: 1px solid var(--line); align-items: center; }
+  .rec .t { font-weight: 600; overflow-wrap: anywhere; }
+  .rec .hint { grid-column: 1; }
+  .rec .acts { grid-row: 1 / span 2; grid-column: 2; display: flex; gap: 6px; align-items: center; }
+  .bar { height: 4px; background: var(--chip); border-radius: 2px; overflow: hidden; margin-top: 4px; grid-column: 1; }
+  .bar > i { display: block; height: 100%; background: var(--accent); }
+  a { color: var(--accent); }
   input[type=number] { width: 76px; text-align: right; }
   input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
   input.invalid { border-color: var(--bad); }
   .with-btn { display: flex; gap: 6px; }
+  .with-btn button, .rec button { white-space: nowrap; flex: none; }
   button { font: inherit; border-radius: 6px; border: 1px solid var(--field-line); background: var(--field);
     color: var(--text); padding: 6px 12px; cursor: pointer; }
   button:hover { border-color: var(--muted); }
@@ -275,6 +289,91 @@
     </details>
   </section>
 
+  <section id="sharingSection">
+    <h2>Sharing</h2>
+    <div class="row">
+      <div class="label"><b>Upload matches to YouTube</b>
+        <div class="hint">Each recording is uploaded after its match, so your teammates can watch it from a link. Uploads pause while you're in a match.</div>
+      </div>
+      <div class="control"><label class="switch"><input type="checkbox" id="ytEnabled"><span></span></label></div>
+    </div>
+    <div id="ytGroup" class="sub">
+      <div id="ytConnected" class="account hidden">
+        <div class="cicon ok">✓</div>
+        <div style="flex:1"><b id="ytChannel"></b><div class="hint">Uploads go to this YouTube channel.</div></div>
+        <button type="button" id="ytDisconnect">Disconnect</button>
+      </div>
+      <div id="ytSetup">
+        <div class="msg bad" id="ytExpired"></div>
+        <div class="guide">
+          <b>Connect your YouTube channel</b> (once, about 10 minutes). Arena Recorder uploads through your own free Google Cloud project, so nobody else is involved.
+          <ol>
+            <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a>, signed in with the Google account that has your YouTube channel, and create a project called <span class="code">Arena Recorder</span>.</li>
+            <li>Open <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a> and click <b>Enable</b>.</li>
+            <li>Open <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a> and click <b>Get started</b>. App name <span class="code">Arena Recorder</span>, your email, audience <b>External</b>, then <b>Create</b>.</li>
+            <li>Under <b>Audience</b>, click <b>Publish app</b> and confirm. Without this, the connection stops working every 7 days.</li>
+            <li>Under <b>Clients</b>, click <b>Create client</b>, choose <b>Desktop app</b>, and click <b>Create</b>. Copy the client ID and secret into the boxes below.</li>
+            <li>Click <b>Connect YouTube</b>. Google will say it <i>hasn't verified this app</i>; that's expected for your own project. Click <b>Advanced → Go to Arena Recorder</b> and allow access.</li>
+          </ol>
+        </div>
+        <div class="field"><b>Client ID</b><input type="text" id="ytClientId" spellcheck="false" autocomplete="off" placeholder="….apps.googleusercontent.com"></div>
+        <div class="msg bad" id="ytClientIdMsg"></div>
+        <div class="field"><b>Client secret</b><input type="password" id="ytClientSecret" spellcheck="false" autocomplete="off"></div>
+        <div style="margin:6px 0 4px"><button type="button" class="primary" id="ytConnect">Connect YouTube</button></div>
+        <div class="msg" id="ytMsg"></div>
+      </div>
+      <div class="row">
+        <div class="label"><b>Who can watch</b><div class="hint">Unlisted videos can only be found with the link.</div><div class="msg bad" id="ytPrivacyMsg"></div></div>
+        <div class="control"><select id="ytPrivacy">
+          <option value="unlisted">Anyone with the link</option>
+          <option value="private">Only me</option>
+          <option value="public">Everyone (public)</option>
+        </select></div>
+      </div>
+      <div class="row">
+        <div class="label"><b>Add to playlist</b><div class="hint">Made for you if it doesn't exist. Leave empty for none.</div><div class="msg bad" id="ytPlaylistMsg"></div></div>
+        <div class="control" style="width:210px"><input type="text" id="ytPlaylist" spellcheck="false"></div>
+      </div>
+      <div class="row">
+        <div class="label"><b>Upload these</b><div class="msg warn" id="upBracketMsg"></div></div>
+        <div class="control"><label class="checks">
+          <span><input type="checkbox" class="upBracket" value="2v2"> 2v2</span>
+          <span><input type="checkbox" class="upBracket" value="3v3"> 3v3</span>
+          <span><input type="checkbox" class="upBracket" value="Rated Solo Shuffle"> Solo Shuffle</span>
+          <span><input type="checkbox" id="upSkirmish"> Skirmishes</span>
+        </label></div>
+      </div>
+      <div class="row">
+        <div class="label" style="flex:1"><b>Video titles</b>
+          <div class="hint">Use <span class="code">{bracket}</span> <span class="code">{matchup}</span> <span class="code">{result}</span> <span class="code">{date}</span> <span class="code">{time}</span>.</div>
+          <input type="text" id="ytTitle" spellcheck="false" style="margin-top:6px">
+          <div class="msg info" id="ytTitlePreview"></div><div class="msg bad" id="ytTitleMsg"></div>
+        </div>
+      </div>
+      <div class="row">
+        <div class="label"><b>Wait until WoW is closed</b><div class="hint">Turn this on if uploading makes your game lag.</div></div>
+        <div class="control"><label class="switch"><input type="checkbox" id="ytWaitWoW"><span></span></label></div>
+      </div>
+      <div class="row">
+        <div class="label"><b>Upload speed limit</b><div class="hint">0 for no limit. Leave room for streaming if you stream.</div><div class="msg bad" id="ytMbpsMsg"></div></div>
+        <div class="control"><input type="number" id="ytMbps" min="0" max="10000" step="any"><span>Mbps</span></div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="label" style="flex:1"><b>Post links in Discord</b>
+        <div class="hint">After each upload. In Discord: channel settings → Integrations → Webhooks → New Webhook → Copy Webhook URL, then paste it here.</div>
+        <div class="with-btn" style="margin-top:6px">
+          <input type="password" id="discordWebhook" spellcheck="false" autocomplete="off" placeholder="https://discord.com/api/webhooks/…">
+          <button type="button" id="discordTest">Send test</button>
+        </div>
+        <div class="msg" id="discordMsg"></div>
+      </div>
+    </div>
+    <h3 style="font-size:14px;margin:14px 0 2px">Recent recordings</h3>
+    <div class="msg info" id="upWaiting"></div>
+    <div id="recList"><div class="hint">No recordings yet.</div></div>
+  </section>
+
   <section>
     <h2>App</h2>
     <div class="row">
@@ -390,6 +489,18 @@
     $("keepWins").checked = !!cl.keepWins;
     $("lowDiskWarningGB").value = c.lowDiskWarningGB;
     $("checkForUpdates").checked = c.checkForUpdates;
+    const sh = c.sharing || {};
+    $("ytEnabled").checked = !!sh.youtube;
+    $("ytClientId").value = sh.clientId || ""; $("ytClientSecret").value = sh.clientSecret || "";
+    $("ytPrivacy").value = sh.privacy || "unlisted";
+    $("ytPlaylist").value = sh.playlist || "";
+    const ub = sh.brackets || [];
+    document.querySelectorAll(".upBracket").forEach(b => { b.checked = ub.length === 0 || ub.some(x => x.toLowerCase() === b.value.toLowerCase()); });
+    $("upSkirmish").checked = !!sh.uploadSkirmish;
+    $("ytTitle").value = sh.titleFormat || "";
+    $("ytWaitWoW").checked = !!sh.waitForWoWClosed;
+    $("ytMbps").value = sh.maxUploadMbps || 0;
+    $("discordWebhook").value = sh.discordWebhook || "";
     $("comps").innerHTML = "";
     Object.keys(c.compNames || {}).sort().forEach(k => addCompRow(k, c.compNames[k]));
     if (p.startWithWindows === null || p.startWithWindows === undefined) $("startupRow").classList.add("hidden");
@@ -432,6 +543,21 @@
     };
     c.lowDiskWarningGB = num("lowDiskWarningGB");
     c.checkForUpdates = $("checkForUpdates").checked;
+    const ubOn = [...document.querySelectorAll(".upBracket")].filter(b => b.checked).map(b => b.value);
+    c.sharing = Object.assign({}, c.sharing || {}, {
+      youtube: $("ytEnabled").checked,
+      clientId: $("ytClientId").value.trim(), clientSecret: $("ytClientSecret").value.trim(),
+      privacy: $("ytPrivacy").value, playlist: $("ytPlaylist").value.trim(),
+      brackets: ubOn.length === 3 ? [] : ubOn,
+      uploadSkirmish: $("upSkirmish").checked,
+      titleFormat: $("ytTitle").value,
+      waitForWoWClosed: $("ytWaitWoW").checked,
+      maxUploadMbps: num("ytMbps"),
+      discordWebhook: $("discordWebhook").value.trim(),
+    });
+    // Brackets the page doesn't show stay as they were.
+    const extraUp = ((loaded.config.sharing || {}).brackets || []).filter(b => !["2v2", "3v3", "rated solo shuffle"].includes(b.toLowerCase()));
+    if (ubOn.length < 3 || extraUp.length) c.sharing.brackets = ubOn.concat(extraUp);
     c.compNames = readComps();
     return { config: c, startWithWindows: $("startupRow").classList.contains("hidden") ? null : $("startWithWindows").checked };
   }
@@ -454,6 +580,10 @@
 
   function syncEnabled() {
     $("cleanupGroup").classList.toggle("disabled", !$("cleanupEnabled").checked);
+    $("ytGroup").classList.toggle("disabled", !$("ytEnabled").checked);
+    const anyUp = [...document.querySelectorAll(".upBracket")].some(b => b.checked) || $("upSkirmish").checked;
+    setMsg($("upBracketMsg"), "warn", anyUp ? "" : "Nothing will be uploaded by itself. You can still upload recordings from the list below.");
+    setMsg($("ytTitlePreview"), "info", "Example: " + exampleTitle($("ytTitle").value));
     $("cleanupAge").disabled = !$("cleanupAgeOn").checked;
     $("cleanupSize").disabled = !$("cleanupSizeOn").checked;
     $("manualGroup").classList.toggle("hidden", $("setupWS").checked);
@@ -513,6 +643,8 @@
   function showErrors(errs) {
     const map = { wowLogsFolder: "logsMsg", obsPath: "obsPathMsg", "obs.port": "portMsg",
       stopDelaySeconds: "stopMsg", maxMatchMinutes: "maxMsg", recordRated: "bracketMsg",
+      "sharing.privacy": "ytPrivacyMsg", "sharing.clientId": "ytClientIdMsg", "sharing.discordWebhook": "discordMsg",
+      "sharing.maxUploadMbps": "ytMbpsMsg", "sharing.titleFormat": "ytTitleMsg", "sharing.playlist": "ytPlaylistMsg",
       "cleanup.maxAgeDays": "cleanupMsg", "cleanup.maxTotalGB": "cleanupMsg", lowDiskWarningGB: "lowDiskMsg" };
     let first = "";
     for (const [k, v] of Object.entries(errs)) {
@@ -628,6 +760,93 @@
     if (!confirm($("installUpd").textContent.replace("Install", "Install Arena Recorder") + " now?\n\nIt restarts by itself, and OBS stays open.")) return;
     $("installUpd").disabled = true; api("/api/update", { action: "install" }).then(renderUpdate).catch(() => {}); });
 
+  // ----- sharing -----
+  function exampleTitle(fmt) {
+    if (!fmt.trim()) fmt = "{bracket} · {matchup} · {result} · {date}";
+    let s = fmt.replaceAll("{bracket}", "3v3").replaceAll("{matchup}", "RMP vs Cupid").replaceAll("{result}", "Win")
+      .replaceAll("{date}", "Nov 28, 2026").replaceAll("{time}", "7:45 PM").replace(/[<>]/g, "");
+    return s.slice(0, 100);
+  }
+  function fmtWhen(iso) {
+    const d = new Date(iso);
+    return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + ", " + d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  }
+  let shareBusy = false;
+  function loadSharing() {
+    if (shareBusy) return;
+    shareBusy = true;
+    api("/api/sharing").then(renderSharing).catch(() => {}).finally(() => { shareBusy = false; });
+  }
+  function act(path, action) { api("/api/upload", { path, action }).then(loadSharing).catch(() => {}); }
+  function renderSharing(s) {
+    if (!s.available) { $("sharingSection").classList.add("hidden"); return; }
+    const a = s.account || {};
+    $("ytConnected").classList.toggle("hidden", !a.connected);
+    $("ytSetup").classList.toggle("hidden", !!a.connected);
+    $("ytChannel").textContent = a.channel ? "Connected to " + a.channel : "Connected";
+    setMsg($("ytExpired"), "bad", a.expired ? "The YouTube connection stopped working, so uploads are waiting. Connect again below." : "");
+    if (a.connected && $("ytMsg").textContent) setMsg($("ytMsg"), "", "");
+    setMsg($("upWaiting"), "info", s.waiting && s.queued ? s.waiting + " " + s.queued + (s.queued === 1 ? " recording is" : " recordings are") + " waiting to upload." : "");
+    const box = $("recList"); box.innerHTML = "";
+    const recs = s.recordings || [];
+    if (!recs.length) { box.innerHTML = '<div class="hint">No recordings yet. They show up here after each match.</div>'; return; }
+    for (const r of recs) {
+      const row = document.createElement("div"); row.className = "rec";
+      const t = document.createElement("div"); t.className = "t";
+      const res = r.result === "win" ? "Win" : r.result === "loss" ? "Loss" : "";
+      t.textContent = [r.bracket, r.matchup, res].filter(Boolean).join(" · ") || r.name;
+      const h = document.createElement("div"); h.className = "hint";
+      const acts = document.createElement("div"); acts.className = "acts";
+      let line = fmtWhen(r.savedAt) + " · " + r.size;
+      const u = r.upload;
+      const btn = (label, fn, primary) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; if (primary) b.className = "primary"; b.addEventListener("click", fn); acts.append(b); };
+      if (!u) {
+        btn("Upload", () => act(r.path, "upload"));
+      } else if (u.state === "done") {
+        const l = document.createElement("a"); l.href = u.url; l.target = "_blank"; l.rel = "noopener"; l.textContent = "Watch";
+        acts.append(l);
+        btn("Copy link", () => { navigator.clipboard.writeText(u.url).then(() => setMsg($("upWaiting"), "ok", "Copied " + u.url)); });
+        line += " · Uploaded" + (u.privacy && u.privacy !== "unlisted" ? " (" + u.privacy + ")" : "");
+        if (u.error) line += " · " + u.error;
+      } else if (u.state === "failed") {
+        line += " · Upload failed: " + (u.error || "unknown reason");
+        btn("Try again", () => act(r.path, "upload"));
+      } else {
+        if (r.total) line += " · Uploading " + Math.floor(100 * r.sent / r.total) + "%";
+        else if (u.error) line += " · " + u.error;
+        else line += " · Waiting to upload";
+        btn("Cancel", () => act(r.path, "cancel"));
+      }
+      h.textContent = line;
+      row.append(t, acts, h);
+      if (r.total) { const bar = document.createElement("div"); bar.className = "bar"; const i = document.createElement("i"); i.style.width = (100 * r.sent / r.total) + "%"; bar.append(i); row.append(bar); }
+      box.append(row);
+    }
+  }
+  $("ytConnect").addEventListener("click", () => {
+    const id = $("ytClientId").value.trim(), secret = $("ytClientSecret").value.trim();
+    setMsg($("ytMsg"), "info", "Opening Google sign-in…");
+    api("/api/youtube/connect", { clientId: id, clientSecret: secret }).then(r => {
+      if (!r.ok) { setMsg($("ytMsg"), "bad", r.message); return; }
+      // The client ID and secret were saved as part of connecting.
+      for (const cfg of [loaded.config, original && original.config]) if (cfg) { cfg.sharing = cfg.sharing || {}; cfg.sharing.clientId = id; cfg.sharing.clientSecret = secret; }
+      if (!r.opened) window.open(r.url, "_blank");
+      const m = $("ytMsg"); m.className = "msg info"; m.textContent = "Finish signing in in your browser, then come back here. ";
+      const l = document.createElement("a"); l.href = r.url; l.target = "_blank"; l.rel = "noopener"; l.textContent = "Open the sign-in page again";
+      m.append(l);
+      changed();
+    }).catch(e => setMsg($("ytMsg"), "bad", e.message));
+  });
+  $("ytDisconnect").addEventListener("click", () => {
+    if (!confirm("Disconnect YouTube? Videos already uploaded stay on YouTube.")) return;
+    api("/api/youtube/disconnect", {}).then(loadSharing);
+  });
+  $("discordTest").addEventListener("click", () => {
+    setMsg($("discordMsg"), "info", "Sending…");
+    api("/api/discord/test", { webhook: $("discordWebhook").value }).then(r => setMsg($("discordMsg"), r.ok ? "ok" : "bad", r.ok ? "✓ Sent. Check the channel." : r.message))
+      .catch(e => setMsg($("discordMsg"), "bad", e.message));
+  });
+
   // ----- wiring -----
   $("togglePw").addEventListener("click", () => {
     const pw = $("obsPassword"); const show = pw.type === "password";
@@ -637,7 +856,7 @@
   $("logsPath").addEventListener("input", checkLogs);
   $("obsPath").addEventListener("input", checkObs);
   $("setupWS").addEventListener("change", () => { syncEnabled(); if (!$("setupWS").checked && !$("obsPassword").value) $("obsPassword").focus(); });
-  document.querySelectorAll("input").forEach(i => { i.addEventListener("input", changed); i.addEventListener("change", changed); });
+  document.querySelectorAll("input, select").forEach(i => { i.addEventListener("input", changed); i.addEventListener("change", changed); });
   window.addEventListener("keydown", e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (!$("save").disabled) $("save").click(); }
   });
@@ -672,6 +891,7 @@
     pollStatus(); setInterval(pollStatus, 2000);
     loadChecklist(); setInterval(loadChecklist, 6000);
     loadUpdate(); setInterval(loadUpdate, 4000);
+    loadSharing(); setInterval(loadSharing, 2500);
   }).catch(e => {
     $("loading").textContent = "Couldn't load settings. Close this window and open Settings again from the tray icon. (" + e.message + ")";
   });

@@ -946,6 +946,7 @@ func main() {
 		ui.GetStartup = startWithWindows
 		ui.SetStartup = setStartWithWindows
 		ui.Updates = app.updates
+		ui.OpenURL = func(u string) { shellOpen(u, "") }
 		app.settings = ui
 	} else {
 		log.Printf("Couldn't start the settings window: %v", err)

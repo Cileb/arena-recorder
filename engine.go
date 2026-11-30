@@ -90,23 +90,27 @@ type Engine struct {
 	status Status
 
 	// Only touched inside the event loop.
-	cfg                 Config
-	cfgModTime          time.Time
-	tail                *CombatLogTail
-	match               *Match
-	recording           bool
-	stopGen             int
-	maxGen              int
-	lastDir             string
-	recordDir           string // OBS's recordings folder, as of the last connect
-	warnedLogs          bool
-	warnedOBS           OBSState
-	paused              bool
-	renameNow           bool
-	obsm                obsManager
-	wsWarned            bool // told the user OBS's WebSocket server is off
-	sceneWarned         bool
-	ledger              *Ledger
+	cfg         Config
+	cfgModTime  time.Time
+	tail        *CombatLogTail
+	match       *Match
+	recording   bool
+	stopGen     int
+	maxGen      int
+	lastDir     string
+	recordDir   string // OBS's recordings folder, as of the last connect
+	warnedLogs  bool
+	warnedOBS   OBSState
+	paused      bool
+	renameNow   bool
+	obsm        obsManager
+	wsWarned    bool // told the user OBS's WebSocket server is off
+	sceneWarned bool
+	ledger      *Ledger
+	YT          *YouTube
+	uploads     *Uploader
+	// Where YouTube is (tests point this at a fake).
+	YouTubeEndpoints    YouTubeEndpoints
 	cleanupMu           sync.Mutex
 	diskWarnedAt        time.Time
 	combatLogGrace      time.Duration
@@ -173,6 +177,16 @@ func (e *Engine) Start() {
 	e.loadConfig(true)
 	if e.configPath != "" && e.ledger == nil {
 		e.ledger = OpenLedger(filepath.Join(filepath.Dir(e.configPath), "recordings.json"))
+	}
+	if e.configPath != "" && e.ledger != nil {
+		ep := e.YouTubeEndpoints
+		if ep.TokenURL == "" {
+			ep = googleEndpoints
+		}
+		e.YT = NewYouTube(filepath.Join(filepath.Dir(e.configPath), "youtube.token"), ep)
+		e.YT.SetClient(e.cfg.Sharing.ClientID, e.cfg.Sharing.ClientSecret)
+		e.uploads = NewUploader(e, e.YT, e.ledger)
+		go e.uploads.Run(e.quit)
 	}
 	e.obs = NewOBSClient(e.obsConnection(), e.log, func(s OBSState) {
 		e.post(func() { e.onOBSState(s) })
@@ -253,6 +267,10 @@ func (e *Engine) loadConfig(first bool) {
 		return
 	}
 	e.log.Printf("Settings reloaded.")
+	if e.YT != nil {
+		e.YT.SetClient(cfg.Sharing.ClientID, cfg.Sharing.ClientSecret)
+		e.uploads.Wake()
+	}
 	if old.Cleanup != cfg.Cleanup {
 		e.runCleanup()
 	}

@@ -35,6 +35,7 @@ type Config struct {
 	Cleanup           CleanupConfig `json:"cleanup"`
 	LowDiskWarningGB  float64       `json:"lowDiskWarningGB"`
 	CheckForUpdates   bool          `json:"checkForUpdates"`
+	Sharing           SharingConfig `json:"sharing"`
 	// CompNames adds or overrides comp names, e.g. "RMD": "Rogue + Mage + Druid healer".
 	CompNames map[string]string `json:"compNames"`
 }
@@ -60,6 +61,7 @@ func DefaultConfig() Config {
 		Cleanup:           CleanupConfig{MaxAgeDays: 30},
 		LowDiskWarningGB:  10,
 		CheckForUpdates:   true,
+		Sharing:           defaultSharing(),
 	}
 }
 
@@ -147,7 +149,7 @@ func LoadConfig(path string) (Config, error) {
 	if json.Unmarshal(data, &present) == nil {
 		_, stale := present["shuffleRoundGapSeconds"] // no longer used
 		missing := false
-		for _, key := range []string{"manageOBS", "obsPath", "startOBSWithWoW", "closeOBSWithWoW", "showNotifications", "compNames", "setupOBSWebSocket", "cleanup", "lowDiskWarningGB", "checkForUpdates"} {
+		for _, key := range []string{"manageOBS", "obsPath", "startOBSWithWoW", "closeOBSWithWoW", "showNotifications", "compNames", "setupOBSWebSocket", "cleanup", "lowDiskWarningGB", "checkForUpdates", "sharing"} {
 			if _, ok := present[key]; !ok {
 				missing = true
 			}
