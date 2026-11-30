@@ -65,6 +65,7 @@ Arena Recorder can upload each recording to your YouTube channel (unlisted by de
 - **Limits:** YouTube allows 100 uploads a day through the API. If that's reached, uploads continue after midnight Pacific time. Videos longer than 15 minutes (Solo Shuffle, usually) need a [verified YouTube account](https://www.youtube.com/verify).
 - **Discord:** paste a channel webhook (channel settings → Integrations → Webhooks → New Webhook → Copy Webhook URL) and each upload's link is posted there.
 - **Cleanup** never deletes a recording that's still waiting to upload.
+- See the [privacy policy](PRIVACY.md) for exactly what's stored and sent.
 - Your YouTube sign-in is stored encrypted for your Windows account in `%APPDATA%\ArenaRecorder`. **Disconnect** in Settings removes it and revokes it with Google.
 
 ## Uninstall
