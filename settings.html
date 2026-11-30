@@ -807,13 +807,20 @@
         acts.append(l);
         btn("Copy link", () => { navigator.clipboard.writeText(u.url).then(() => setMsg($("upWaiting"), "ok", "Copied " + u.url)); });
         line += " · Uploaded" + (u.privacy && u.privacy !== "unlisted" ? " (" + u.privacy + ")" : "");
-        if (u.error) line += " · " + u.error;
+        const sh = loaded.config.sharing || {};
+        if (u.error) { line += " · " + u.error; btn("Try again", () => act(r.path, "upload")); }
+        else if (!u.posted && sh.discordWebhook) btn("Post to Discord", () => act(r.path, "upload"));
+        else if (!u.playlisted && sh.playlist) btn("Add to playlist", () => act(r.path, "upload"));
       } else if (u.state === "failed") {
         line += " · Upload failed: " + (u.error || "unknown reason");
         btn("Try again", () => act(r.path, "upload"));
       } else {
         if (r.total) line += " · Uploading " + Math.floor(100 * r.sent / r.total) + "%";
-        else if (u.error) line += " · " + u.error;
+        else if (u.error) {
+          line += " · " + u.error;
+          const next = u.nextTry && !u.nextTry.startsWith("0001") ? new Date(u.nextTry) : null;
+          if (next && next > new Date()) line += " Trying again at " + next.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) + ".";
+        }
         else line += " · Waiting to upload";
         btn("Cancel", () => act(r.path, "cancel"));
       }

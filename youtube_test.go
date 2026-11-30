@@ -43,6 +43,10 @@ type fakeGoogle struct {
 	chunks    int
 	quotaNext bool // next upload start fails with quotaExceeded
 	noChannel bool
+	abortAdds int  // refuse this many playlist adds with 409 "The operation was aborted."
+	listDelay bool // new playlists don't show up in the list (YouTube can be slow)
+	listed    map[string]bool
+	plCount   int
 }
 
 type fakeSession struct {
@@ -129,6 +133,9 @@ func (g *fakeGoogle) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		var items []any
 		for id, title := range g.playlists {
+			if g.listDelay && !g.listed[id] {
+				continue
+			}
 			items = append(items, map[string]any{"id": id, "snippet": map[string]any{"title": title}})
 		}
 		jsonOut(w, 200, map[string]any{"items": items})
@@ -142,7 +149,8 @@ func (g *fakeGoogle) serve(w http.ResponseWriter, r *http.Request) {
 			} `json:"snippet"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		id := fmt.Sprintf("PL%d", len(g.playlists)+1)
+		g.plCount++
+		id := fmt.Sprintf("PL%d", g.plCount)
 		g.playlists[id] = body.Snippet.Title
 		jsonOut(w, 200, map[string]any{"id": id})
 	case r.URL.Path == "/yt/playlistItems":
@@ -158,6 +166,15 @@ func (g *fakeGoogle) serve(w http.ResponseWriter, r *http.Request) {
 			} `json:"snippet"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
+		if _, ok := g.playlists[body.Snippet.PlaylistID]; !ok {
+			apiErr(w, 404, "playlistNotFound", "The playlist identified with the request's playlistId parameter cannot be found.")
+			return
+		}
+		if g.abortAdds > 0 {
+			g.abortAdds--
+			apiErr(w, 409, "ABORTED", "The operation was aborted.")
+			return
+		}
 		g.items[body.Snippet.PlaylistID] = append(g.items[body.Snippet.PlaylistID], body.Snippet.Resource.VideoID)
 		jsonOut(w, 200, map[string]any{"id": "item"})
 	case r.URL.Path == "/upload/videos":
@@ -727,5 +744,130 @@ func TestDiscordWebhookPattern(t *testing.T) {
 		if discordWebhookURL.MatchString(u) != ok {
 			t.Errorf("%s: want %v", u, ok)
 		}
+	}
+}
+
+// YouTube's "The operation was aborted" on a playlist add is retried within
+// seconds; a restart reuses the playlist instead of making a second one; a
+// playlist deleted on YouTube is made again.
+func TestPlaylistAddRetriesAndMemory(t *testing.T) {
+	rig := newUploadRig(t, func(c *SharingConfig) { c.DiscordWebhook = "" })
+	rig.e.uploads.quickRetries = []time.Duration{10 * time.Millisecond, 10 * time.Millisecond, 10 * time.Millisecond}
+	rig.g.mu.Lock()
+	rig.g.abortAdds = 2
+	rig.g.listDelay = true
+	rig.g.mu.Unlock()
+	a := rig.addRecording(t, "a.mkv", 1000, RecordingEntry{Bracket: "3v3", Rated: true})
+	_ = rig.e.uploads.Enqueue(a.Path, false)
+	waitFor(t, "added after retries", 5*time.Second, func() bool { e := rig.entry(a.Path); return e.Upload != nil && e.Upload.State == "done" })
+	if up := rig.entry(a.Path).Upload; !up.Playlisted || up.Error != "" {
+		t.Fatalf("entry: %+v", up)
+	}
+
+	// "Restart": a new uploader on the same list. The new playlist still isn't
+	// listed by YouTube, but it's remembered, so no second playlist.
+	rig.e.uploads = NewUploader(rig.e, rig.e.YT, OpenLedger(rig.e.ledger.path))
+	rig.e.uploads.chunkSize = 256 << 10
+	rig.e.uploads.quickRetries = []time.Duration{10 * time.Millisecond}
+	go rig.e.uploads.Run(rig.e.quit)
+	b := rig.addRecording(t, "b.mkv", 1000, RecordingEntry{Bracket: "3v3", Rated: true})
+	rig.e.uploads.ledger.Add(rig.entry(b.Path))
+	_ = rig.e.uploads.Enqueue(b.Path, false)
+	waitFor(t, "second upload", 5*time.Second, func() bool {
+		for _, x := range rig.e.uploads.ledger.Entries() {
+			if x.Path == b.Path && x.Upload != nil && x.Upload.State == "done" {
+				return true
+			}
+		}
+		return false
+	})
+	rig.g.mu.Lock()
+	n, items := len(rig.g.playlists), len(rig.g.items["PL1"])
+	rig.g.mu.Unlock()
+	if n != 1 || items != 2 {
+		t.Fatalf("playlists %d, items %d", n, items)
+	}
+
+	// The playlist was deleted on YouTube: made again.
+	rig.g.mu.Lock()
+	delete(rig.g.playlists, "PL1")
+	rig.g.mu.Unlock()
+	c := rig.addRecording(t, "c.mkv", 1000, RecordingEntry{Bracket: "3v3", Rated: true})
+	rig.e.uploads.ledger.Add(rig.entry(c.Path))
+	_ = rig.e.uploads.Enqueue(c.Path, false)
+	waitFor(t, "third upload", 5*time.Second, func() bool {
+		for _, x := range rig.e.uploads.ledger.Entries() {
+			if x.Path == c.Path && x.Upload != nil && x.Upload.State == "done" {
+				return x.Upload.Playlisted
+			}
+		}
+		return false
+	})
+	rig.g.mu.Lock()
+	defer rig.g.mu.Unlock()
+	if len(rig.g.playlists) != 1 || len(rig.g.items["PL2"]) != 1 {
+		t.Fatalf("after deletion: %v %v", rig.g.playlists, rig.g.items)
+	}
+}
+
+// When the playlist step gives up, "Try again" retries just that step.
+func TestRetryPlaylistOnly(t *testing.T) {
+	rig := newUploadRig(t, func(c *SharingConfig) { c.DiscordWebhook = "" })
+	rig.e.uploads.quickRetries = nil
+	rig.g.mu.Lock()
+	rig.g.abortAdds = 100
+	rig.g.mu.Unlock()
+	a := rig.addRecording(t, "a.mkv", 1000, RecordingEntry{Bracket: "3v3", Rated: true})
+	_ = rig.e.uploads.Enqueue(a.Path, false)
+	for i := 0; i < 6; i++ {
+		waitFor(t, "attempt", 5*time.Second, func() bool {
+			e := rig.entry(a.Path)
+			return e.Upload != nil && (e.Upload.ExtraTries > i || e.Upload.State == "done")
+		})
+		rig.advance(time.Hour)
+	}
+	waitFor(t, "gave up", 5*time.Second, func() bool { return rig.entry(a.Path).Upload.State == "done" })
+	up := rig.entry(a.Path).Upload
+	if up.Playlisted || !strings.Contains(up.Error, "playlist") {
+		t.Fatalf("after giving up: %+v", up)
+	}
+	rig.g.mu.Lock()
+	rig.g.abortAdds = 0
+	videos := len(rig.g.videos)
+	rig.g.mu.Unlock()
+	_ = rig.e.uploads.Enqueue(a.Path, true)
+	waitFor(t, "retried", 5*time.Second, func() bool { u := rig.entry(a.Path).Upload; return u.State == "done" && u.Playlisted && u.Error == "" })
+	rig.g.mu.Lock()
+	defer rig.g.mu.Unlock()
+	if len(rig.g.videos) != videos {
+		t.Fatal("uploaded the video a second time")
+	}
+}
+
+// Uploaded before the Discord webhook was saved: "Post to Discord" posts it
+// without uploading the video again.
+func TestPostToDiscordLater(t *testing.T) {
+	rig := newUploadRig(t, func(c *SharingConfig) { c.DiscordWebhook = "" })
+	a := rig.addRecording(t, "a.mkv", 1000, RecordingEntry{Bracket: "3v3", Rated: true, Matchup: "RMP vs Cupid", Result: "loss"})
+	_ = rig.e.uploads.Enqueue(a.Path, false)
+	waitFor(t, "uploaded", 5*time.Second, func() bool { u := rig.entry(a.Path).Upload; return u != nil && u.State == "done" })
+	if rig.entry(a.Path).Upload.Posted || len(rig.d.messages()) != 0 {
+		t.Fatal("posted without a webhook")
+	}
+	// Asking again with no webhook does nothing.
+	_ = rig.e.uploads.Enqueue(a.Path, true)
+	if rig.entry(a.Path).Upload.State != "done" {
+		t.Fatal("re-queued with nothing to do")
+	}
+	hook := rig.d.srv.URL + "/api/webhooks/1/x"
+	rig.e.post(func() { rig.e.cfg.Sharing.DiscordWebhook = hook })
+	waitFor(t, "webhook set", time.Second, func() bool { return rig.e.Config().Sharing.DiscordWebhook == hook })
+	_ = rig.e.uploads.Enqueue(a.Path, true)
+	waitFor(t, "posted", 5*time.Second, func() bool { u := rig.entry(a.Path).Upload; return u.State == "done" && u.Posted })
+	rig.g.mu.Lock()
+	videos := len(rig.g.videos)
+	rig.g.mu.Unlock()
+	if videos != 1 || len(rig.d.messages()) != 1 || !strings.Contains(rig.d.messages()[0], rig.entry(a.Path).Upload.URL) {
+		t.Fatalf("videos %d, messages %v", videos, rig.d.messages())
 	}
 }

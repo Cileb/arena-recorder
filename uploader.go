@@ -143,20 +143,21 @@ type Uploader struct {
 
 	wake chan struct{}
 
-	mu        sync.Mutex
-	current   string // path being uploaded
-	sent      int64
-	total     int64
-	waiting   string // why the queue isn't moving, if it isn't
-	playlists map[string]string
+	mu      sync.Mutex
+	current string // path being uploaded
+	sent    int64
+	total   int64
+	waiting string // why the queue isn't moving, if it isn't
 
-	chunkSize int64
-	now       func() time.Time
+	chunkSize    int64
+	now          func() time.Time
+	quickRetries []time.Duration // waits before retrying a refused playlist add
 }
 
 func NewUploader(e *Engine, yt *YouTube, l *Ledger) *Uploader {
 	return &Uploader{e: e, yt: yt, ledger: l, http: &http.Client{Timeout: 30 * time.Second},
-		wake: make(chan struct{}, 1), playlists: map[string]string{}, chunkSize: 16 << 20, now: time.Now}
+		wake: make(chan struct{}, 1), chunkSize: 16 << 20, now: time.Now,
+		quickRetries: []time.Duration{5 * time.Second, 15 * time.Second, 40 * time.Second}}
 }
 
 func (u *Uploader) Wake() {
@@ -172,8 +173,20 @@ func (u *Uploader) Enqueue(path string, force bool) error {
 	cfg := u.e.Config().Sharing
 	ok := false
 	err := u.ledger.Update(path, func(r *RecordingEntry) {
+		up := r.Upload
+		if force && up != nil && up.State == "done" && (up.Error != "" ||
+			(!up.Posted && cfg.DiscordWebhook != "") || (!up.Playlisted && cfg.Playlist != "")) {
+			// Already on YouTube: just do the playlist and Discord steps that
+			// failed or weren't set up yet. The video isn't uploaded again.
+			r.Upload.State, r.Upload.ExtraTries, r.Upload.NextTry = "queued", 0, time.Time{}
+			ok = true
+			return
+		}
 		if r.Upload != nil && (r.Upload.State == "done" || (r.Upload.State == "queued" && !force)) {
 			ok = r.Upload.State == "queued"
+			if ok && force {
+				r.Upload.NextTry = time.Time{} // "Try again" on one waiting to retry: now
+			}
 			return
 		}
 		if !force && !cfg.wants(*r) {
@@ -461,6 +474,7 @@ func (u *Uploader) process(ctx context.Context, r RecordingEntry, cfg SharingCon
 			extraFailed = true
 		} else {
 			up.Playlisted = true
+			u.e.log.Printf("Added %s to the playlist %q.", up.VideoID, cfg.Playlist)
 		}
 	}
 	if cfg.DiscordWebhook != "" && !up.Posted {
@@ -470,6 +484,7 @@ func (u *Uploader) process(ctx context.Context, r RecordingEntry, cfg SharingCon
 			extraFailed = true
 		} else {
 			up.Posted = true
+			u.e.log.Printf("Posted %s to Discord.", up.URL)
 		}
 	}
 	if extraFailed && up.ExtraTries < 4 {
@@ -502,25 +517,47 @@ func (u *Uploader) finished(up *UploadInfo, v *ytVideo, cfg SharingConfig, r Rec
 	u.e.post(func() { u.e.notify("Uploaded to YouTube", title, false) })
 }
 
+// addToPlaylist adds the video, finding or making the playlist the first
+// time. The playlist's ID is remembered, so a restart never makes a second
+// one with the same name (YouTube can take a while to list a new playlist).
+// YouTube sometimes refuses with "The operation was aborted" (a 409) while
+// it's still busy with a new video or playlist, so that's retried a few
+// times within the next minute before giving up for now.
 func (u *Uploader) addToPlaylist(ctx context.Context, cfg SharingConfig, videoID string) error {
-	u.mu.Lock()
-	id := u.playlists[cfg.Playlist]
-	u.mu.Unlock()
-	if id == "" {
-		var err error
-		privacy := cfg.Privacy
-		if privacy == "" {
-			privacy = "unlisted"
+	var err error
+	for attempt := 0; ; attempt++ {
+		id := u.ledger.Playlist(cfg.Playlist)
+		if id == "" {
+			privacy := cfg.Privacy
+			if privacy == "" {
+				privacy = "unlisted"
+			}
+			id, err = u.yt.EnsurePlaylist(ctx, cfg.Playlist, privacy)
+			if err != nil {
+				return err
+			}
+			u.ledger.SetPlaylist(cfg.Playlist, id)
 		}
-		id, err = u.yt.EnsurePlaylist(ctx, cfg.Playlist, privacy)
-		if err != nil {
+		err = u.yt.AddToPlaylist(ctx, id, videoID)
+		var ae *apiError
+		if err == nil || !errors.As(err, &ae) {
 			return err
 		}
-		u.mu.Lock()
-		u.playlists[cfg.Playlist] = id
-		u.mu.Unlock()
+		if ae.Status == 404 && ae.Reason == "playlistNotFound" {
+			u.ledger.SetPlaylist(cfg.Playlist, "") // deleted on YouTube: make it again
+		} else if ae.Status != 409 && !ae.retryable() {
+			return err
+		}
+		if attempt >= len(u.quickRetries) {
+			return err
+		}
+		u.e.log.Printf("YouTube refused to add %s to the playlist (%v); trying again in %s.", videoID, err, u.quickRetries[attempt])
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(u.quickRetries[attempt]):
+		}
 	}
-	return u.yt.AddToPlaylist(ctx, id, videoID)
 }
 
 // ---------------------------------------------------------------------------

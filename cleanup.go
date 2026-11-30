@@ -32,6 +32,29 @@ type ledgerFile struct {
 	// Folders already searched for recordings made before the ledger existed.
 	Imported   []string         `json:"importedFolders"`
 	Recordings []RecordingEntry `json:"recordings"`
+	// YouTube playlists made or found for uploads: title -> playlist ID.
+	Playlists map[string]string `json:"playlists,omitempty"`
+}
+
+func (l *Ledger) Playlist(title string) string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.data.Playlists[strings.ToLower(strings.TrimSpace(title))]
+}
+
+func (l *Ledger) SetPlaylist(title, id string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.data.Playlists == nil {
+		l.data.Playlists = map[string]string{}
+	}
+	key := strings.ToLower(strings.TrimSpace(title))
+	if id == "" {
+		delete(l.data.Playlists, key)
+	} else {
+		l.data.Playlists[key] = id
+	}
+	_ = l.saveLocked()
 }
 
 type Ledger struct {
@@ -56,6 +79,10 @@ func (l *Ledger) saveLocked() error {
 }
 
 func (l *Ledger) Add(r RecordingEntry) {
+	if r.Upload != nil {
+		u := *r.Upload
+		r.Upload = &u
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for i, old := range l.data.Recordings {
@@ -85,10 +112,19 @@ func (l *Ledger) Update(path string, fn func(*RecordingEntry)) error {
 	return fmt.Errorf("no recording %s", filepath.Base(path))
 }
 
+// Entries returns a copy of the list, upload details included, so callers
+// never share anything Update changes.
 func (l *Ledger) Entries() []RecordingEntry {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return append([]RecordingEntry(nil), l.data.Recordings...)
+	out := append([]RecordingEntry(nil), l.data.Recordings...)
+	for i := range out {
+		if out[i].Upload != nil {
+			u := *out[i].Upload
+			out[i].Upload = &u
+		}
+	}
+	return out
 }
 
 func (l *Ledger) remove(paths map[string]bool) {
